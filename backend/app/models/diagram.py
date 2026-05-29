@@ -18,16 +18,31 @@ from pydantic import BaseModel, ConfigDict, field_validator
 class DiagramNodeKind(StrEnum):
     """MVP node taxonomy; mirrors the frontend node kinds (frontend-plan §4.2).
 
-    | kind     | purpose                         | maps toward      |
-    |----------|---------------------------------|------------------|
-    | step     | a unit of work / responsibility | actor / task     |
-    | decision | a branch / routing point        | routing_rules    |
-    | human    | a human review / approval       | human_checkpoints|
+    | kind     | purpose                          | maps toward                  |
+    |----------|----------------------------------|------------------------------|
+    | step     | a unit of work / responsibility  | actor ("<label> Agent")      |
+    | decision | a branch / routing point         | routing_rules                |
+    | human    | a human review / approval        | human_checkpoints + actor    |
+    | system   | an external system / tool used   | actor (label as-is, no       |
+    |          |                                  | "Agent" suffix)              |
+    | data     | an input/output data artifact    | output (if terminal) else a  |
+    |          |                                  | workflow step (not an actor) |
+    | start    | a start marker                   | nothing (anchors ordering    |
+    |          |                                  | only; never an actor)        |
+    | end      | an end marker                    | nothing (anchors ordering    |
+    |          |                                  | only; never an actor)        |
+
+    The kind list MUST stay in sync with the frontend ``DiagramNodeKind`` union
+    (frontend/src/types/diagram.ts). See deterministic.py for the exact mapping.
     """
 
     STEP = "step"
     DECISION = "decision"
     HUMAN = "human"
+    SYSTEM = "system"
+    DATA = "data"
+    START = "start"
+    END = "end"
 
 
 class DiagramNode(BaseModel):

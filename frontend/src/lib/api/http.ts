@@ -162,6 +162,99 @@ export function mapBackendIntentGraph(raw: unknown): IntentGraph {
   return graph;
 }
 
+/**
+ * Inverse of {@link mapBackendIntentGraph}: map the frontend camelCase
+ * IntentGraph onto the backend's snake_case JSON for an OUTGOING request body.
+ *
+ * The backend's Pydantic models use `extra="forbid"` (see
+ * backend/app/models/intent_graph.py), so any camelCase leftover (e.g.
+ * `routingRules`) would be rejected with a 422. This function therefore emits
+ * ONLY backend-accepted snake_case keys, and only for fields that are actually
+ * present (no `undefined` values, which JSON.stringify would drop anyway, but
+ * we keep the object clean for clarity).
+ *
+ * Key mapping (frontend -> backend):
+ *   version            -> version          (passthrough)
+ *   goal               -> goal             (passthrough)
+ *   actors             -> actors           ({name, responsibility} are snake-compatible)
+ *   dependencies       -> dependencies     (items already use wire keys {from, to})
+ *   rules              -> rules            (string[])
+ *   routingRules       -> routing_rules
+ *   constraints        -> constraints      (string[])
+ *   humanCheckpoints   -> human_checkpoints
+ *   workflowSteps      -> workflow_steps
+ *   output             -> output           ({type, notes} are snake-compatible)
+ *   schedule           -> schedule
+ *   extra              -> extra            (passthrough; the backend models a dict here)
+ *
+ * Deliberately OMITTED: `sourceRefs`. The frontend SourceRef shape
+ * ({elementId, kind}) does not match the backend SourceRef
+ * ({element, diagram_node_id, diagram_edge_id}), and source_refs is optional
+ * and not consumed by generate-prompt. Because the backend forbids unknown
+ * keys, sending mismatched source-ref objects would 422. Omitting it is the
+ * safe, lossless-for-this-purpose choice. TODO(backend): map sourceRefs once
+ * the round-trip shape is agreed.
+ *
+ * Exported for unit testing and reuse; called by the live branch in
+ * lib/api/endpoints.ts.
+ */
+export function toBackendIntentGraph(graph: IntentGraph): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    version: graph.version,
+    goal: graph.goal,
+  };
+
+  if (graph.actors !== undefined) {
+    out.actors = graph.actors.map((a) => {
+      const actor: Record<string, unknown> = { name: a.name };
+      if (a.responsibility !== undefined) actor.responsibility = a.responsibility;
+      return actor;
+    });
+  }
+
+  // Dependency items already use the backend wire keys {from, to}.
+  if (graph.dependencies !== undefined) {
+    out.dependencies = graph.dependencies.map((d) => ({ from: d.from, to: d.to }));
+  }
+
+  if (graph.rules !== undefined) out.rules = graph.rules;
+
+  // camelCase routingRules -> snake_case routing_rules.
+  if (graph.routingRules !== undefined) {
+    out.routing_rules = graph.routingRules.map((r) => ({
+      condition: r.condition,
+      target: r.target,
+    }));
+  }
+
+  if (graph.constraints !== undefined) out.constraints = graph.constraints;
+
+  // camelCase humanCheckpoints -> snake_case human_checkpoints.
+  if (graph.humanCheckpoints !== undefined) {
+    out.human_checkpoints = graph.humanCheckpoints.map((h) => {
+      const checkpoint: Record<string, unknown> = { stage: h.stage };
+      if (h.note !== undefined) checkpoint.note = h.note;
+      return checkpoint;
+    });
+  }
+
+  // camelCase workflowSteps -> snake_case workflow_steps.
+  if (graph.workflowSteps !== undefined) out.workflow_steps = graph.workflowSteps;
+
+  if (graph.output !== undefined) {
+    const output: Record<string, unknown> = { type: graph.output.type };
+    if (graph.output.notes !== undefined) output.notes = graph.output.notes;
+    out.output = output;
+  }
+
+  if (graph.schedule !== undefined) out.schedule = graph.schedule;
+
+  // `extra` is a dict on the backend model; pass through as-is.
+  if (graph.extra !== undefined) out.extra = graph.extra;
+
+  return out;
+}
+
 /** Wrap an unknown thrown value as a normalized ApiError. */
 function toApiError(error: unknown): ApiError {
   if (error instanceof DOMException && error.name === "AbortError") {

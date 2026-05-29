@@ -9,12 +9,20 @@
 
 import type { NodeTypes } from "@xyflow/react";
 
+import { DataNode } from "./DataNode";
 import { DecisionNode } from "./DecisionNode";
 import { HumanNode } from "./HumanNode";
+import { StartEndNode } from "./StartEndNode";
 import { StepNode } from "./StepNode";
+import { SystemNode } from "./SystemNode";
 
 export const nodeTypes: NodeTypes = {
   step: StepNode,
   decision: DecisionNode,
   human: HumanNode,
+  system: SystemNode,
+  data: DataNode,
+  // Start and End share one terminal component; it branches on data.kind.
+  start: StartEndNode,
+  end: StartEndNode,
 };

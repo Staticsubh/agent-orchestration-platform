@@ -166,6 +166,7 @@ p {
   font-size: 0.8rem;
   color: var(--muted);
   background: var(--surface);
+  transition: border-color 0.12s ease, background 0.12s ease;
 }
 
 .stage__index {
@@ -192,6 +193,7 @@ p {
 
 .stage--active {
   border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.18);
 }
 .stage--active .stage__index {
   background: var(--accent);
@@ -430,20 +432,45 @@ p {
   background: var(--surface);
   box-shadow: var(--shadow);
   text-align: center;
+  transition: box-shadow 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
 }
 
-.wf-node.is-selected {
+/* Subtle hover lift to signal nodes are interactive. */
+.wf-node:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 2px 4px rgba(16, 24, 40, 0.08), 0 3px 8px rgba(16, 24, 40, 0.12);
+  transform: translateY(-1px);
+}
+
+.wf-node.is-selected,
+.wf-node.is-selected:hover {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.25);
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.3),
+    0 2px 6px rgba(16, 24, 40, 0.12);
+  transform: none;
 }
 
 .wf-node__kind {
-  font-size: 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.62rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   color: var(--muted);
-  margin-bottom: 2px;
+  margin-bottom: 3px;
+}
+
+/* A small leading dot keyed to the node's accent, so the kind badge reads at a
+   glance. Each per-kind modifier sets its own --wf-accent. */
+.wf-node__kind::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--wf-accent, var(--muted));
 }
 
 .wf-node__label {
@@ -458,15 +485,68 @@ p {
   line-height: 1.4;
 }
 
+/* Per-kind accents. --wf-accent feeds both the top border and the kind dot. */
 .wf-node--step {
-  border-top: 3px solid var(--accent);
+  --wf-accent: var(--accent);
+  border-top: 3px solid var(--wf-accent);
 }
 .wf-node--decision {
-  border-top: 3px solid #b54708;
+  --wf-accent: #b54708;
+  border-top: 3px solid var(--wf-accent);
   border-radius: 10px;
 }
 .wf-node--human {
-  border-top: 3px solid #6941c6;
+  --wf-accent: #6941c6;
+  border-top: 3px solid var(--wf-accent);
+}
+.wf-node--system {
+  --wf-accent: #0e7490; /* cyan: external system / tool */
+  border-top: 3px solid var(--wf-accent);
+}
+
+/* Data artifacts read as passive: a dashed slate border + tinted fill, no
+   solid top bar, so they look unlike the cards used for work. */
+.wf-node--data {
+  --wf-accent: #475467; /* slate */
+  border-style: dashed;
+  border-color: var(--wf-accent);
+  background: var(--surface-alt);
+}
+
+/* Start / End are compact pill terminals, not full cards. */
+.wf-node--terminal {
+  min-width: 0;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border-width: 1px;
+  text-align: center;
+}
+.wf-node--terminal .wf-node__kind {
+  margin-bottom: 0;
+  font-size: 0.6rem;
+}
+.wf-node--terminal .wf-node__label {
+  font-size: 0.85rem;
+}
+.wf-node--start {
+  --wf-accent: #067647; /* green: entry */
+  border-color: var(--wf-accent);
+  background: #ecfdf3;
+  color: #05603a;
+}
+.wf-node--start .wf-node__kind {
+  color: #05603a;
+}
+.wf-node--end {
+  --wf-accent: #b42318; /* red: exit */
+  border-color: var(--wf-accent);
+  background: #fef3f2;
+  color: #912018;
+}
+.wf-node--end .wf-node__kind {
+  color: #912018;
 }
 
 /* --------------------------------------------------------------------------
@@ -493,11 +573,60 @@ p {
 }
 
 .diagram-toolbar__label {
+  flex-basis: 100%;
   font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
   color: var(--muted);
   margin-right: 2px;
+}
+
+/* Add-node buttons: compact, with a leading kind swatch so the seven kinds are
+   scannable. Tighter padding than a default .btn so they wrap neatly inside the
+   280px toolbar. */
+.diagram-toolbar__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  font-size: 0.8rem;
+}
+
+.diagram-toolbar__swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--swatch, var(--surface-alt));
+  color: var(--accent-contrast);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Keyed to the per-kind node accents above so toolbar and canvas agree. */
+.diagram-toolbar__swatch--step {
+  --swatch: var(--accent);
+}
+.diagram-toolbar__swatch--decision {
+  --swatch: #b54708;
+}
+.diagram-toolbar__swatch--human {
+  --swatch: #6941c6;
+}
+.diagram-toolbar__swatch--system {
+  --swatch: #0e7490;
+}
+.diagram-toolbar__swatch--data {
+  --swatch: #475467;
+}
+.diagram-toolbar__swatch--start {
+  --swatch: #067647;
+}
+.diagram-toolbar__swatch--end {
+  --swatch: #b42318;
 }
 
 .diagram-toolbar__validation {
@@ -556,6 +685,9 @@ p {
   margin: 0;
   line-height: 1.5;
 }
+.empty-state__action {
+  margin-top: 4px;
+}
 
 .async-loading {
   display: flex;
@@ -583,6 +715,14 @@ p {
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation: none;
+  }
+  /* Keep colour/shadow feedback, but drop motion (the lift translate). */
+  .wf-node,
+  .btn {
+    transition-property: box-shadow, border-color, background, opacity;
+  }
+  .wf-node:hover {
+    transform: none;
   }
 }
 

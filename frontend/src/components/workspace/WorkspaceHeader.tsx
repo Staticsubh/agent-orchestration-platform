@@ -9,7 +9,14 @@
  * validation errors, not already loading).
  */
 
+import { useCallback, useEffect, useState } from "react";
+
 import { Button } from "@/components/common/Button";
+import {
+  HowToUsePanel,
+  hasSeenOnboarding,
+  markOnboardingSeen,
+} from "@/components/onboarding/HowToUsePanel";
 import { useWorkspaceSelector } from "@/state/WorkspaceProvider";
 import { canInterpret, isGraphStale } from "@/state/selectors";
 import { useGenerateIntentGraph } from "@/state/hooks";
@@ -21,6 +28,21 @@ export function WorkspaceHeader() {
   const hasGraph = useWorkspaceSelector((s) => s.intentGraph.data != null);
   const stale = useWorkspaceSelector(isGraphStale);
   const interpret = useGenerateIntentGraph();
+
+  // Onboarding overlay visibility. Owned here so the "How to use" trigger and
+  // the first-run auto-open share a single source of truth. Starts false to
+  // stay SSR-safe (no hydration mismatch), then flips true after mount if the
+  // user has not seen onboarding before.
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  useEffect(() => {
+    if (!hasSeenOnboarding()) setHelpOpen(true);
+  }, []);
+
+  const closeHelp = useCallback(() => {
+    markOnboardingSeen();
+    setHelpOpen(false);
+  }, []);
 
   // Label reflects whether this is the first interpretation or a refresh.
   const label = hasGraph ? (stale ? "Re-interpret diagram" : "Interpret again") : "Interpret diagram";
@@ -35,10 +57,15 @@ export function WorkspaceHeader() {
       <StageIndicator />
 
       <div className="workspace-topbar__actions">
+        <Button variant="ghost" onClick={() => setHelpOpen(true)}>
+          How to use
+        </Button>
         <Button variant="primary" onClick={interpret} busy={loading} disabled={!ready}>
           {label}
         </Button>
       </div>
+
+      <HowToUsePanel open={helpOpen} onClose={closeHelp} />
     </header>
   );
 }

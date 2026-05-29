@@ -69,7 +69,11 @@ _THRESHOLD_RE = re.compile(r"(?:exceed|exceeds|above|over|more than)\s+(\d+)\s*%
 def _actor_name(label: str) -> str:
     """Turn a step label into an actor name. Appends "Agent" unless the label
     already reads as a role/agent, so "Research" -> "Research Agent" while
-    "Human Approver" stays as-is. A modest, documented convention (§6.2)."""
+    "Human Approver" stays as-is. A modest, documented convention (§6.2).
+
+    NOTE: ``system`` nodes do NOT use this helper — a system is a *named*
+    external tool (e.g. "CRM", "Pricing API"), so its label becomes the actor
+    name verbatim (see ``interpret``)."""
     cleaned = label.strip()
     lowered = cleaned.lower()
     if lowered.endswith(("agent", "approver", "team", "service", "system")):
@@ -121,7 +125,33 @@ class DeterministicInterpreter:
                 continue
             valid_edges.append(edge)
 
-        # --- Actors from step nodes; human nodes add a Human Approver --------
+        # --- Terminal-node detection (for the `data` -> output rule) ---------
+        # A node is *terminal* (an output sink) when it has at least one incoming
+        # edge and no outgoing edge to a node that represents further work. An
+        # outgoing edge to a pure `end`/`start` marker does NOT disqualify it,
+        # so "... -> Report (data) -> End" still treats Report as the output.
+        # Computed over valid edges so dropped (dangling) edges never affect it.
+        _marker_node_ids = {
+            n.id
+            for n in diagram.nodes
+            if n.kind in (DiagramNodeKind.START, DiagramNodeKind.END)
+        }
+        has_incoming = {e.target for e in valid_edges}
+        has_work_outgoing = {
+            e.source for e in valid_edges if e.target not in _marker_node_ids
+        }
+
+        def _is_terminal(node_id: str) -> bool:
+            return node_id in has_incoming and node_id not in has_work_outgoing
+
+        # `data` nodes that map to the workflow output (terminal). Tracked so we
+        # later exclude them from workflow_steps (they are an output, not a step)
+        # and pick the LAST such node as the OutputSpec when no description-based
+        # output was found.
+        data_output_node_ids: list[str] = []
+
+        # --- Actors from step nodes; human nodes add a Human Approver;
+        #     system nodes add the named tool as an actor (label as-is) -------
         actors: list[Actor] = []
         source_refs: list[SourceRef] = []
         actor_name_by_node: dict[str, str] = {}
@@ -140,7 +170,31 @@ class DeterministicInterpreter:
                 actor_name_by_node[node.id] = name
                 actors.append(Actor(name=name, source_ref=node.id))
                 source_refs.append(SourceRef(element=name, diagram_node_id=node.id))
+            elif node.kind == DiagramNodeKind.SYSTEM:
+                # An external system/tool: a named participant. Its label is used
+                # AS-IS (no "Agent" suffix) because it is already a proper name
+                # like "CRM" or "Pricing API". It joins dependencies like a step.
+                name = node.label.strip()
+                actor_name_by_node[node.id] = name
+                actors.append(
+                    Actor(name=name, responsibility=node.notes, source_ref=node.id)
+                )
+                source_refs.append(SourceRef(element=name, diagram_node_id=node.id))
+            elif node.kind == DiagramNodeKind.DATA:
+                # A data artifact. If TERMINAL (output sink — only incoming work
+                # edges, save for edges into end/start markers) it maps to the
+                # workflow output; otherwise it is a data INPUT that stays a
+                # workflow-step participant but is NOT made an actor. Either way
+                # a `data` node never becomes an actor, so it is absent from
+                # actor_name_by_node and therefore never creates a dependency
+                # endpoint (keeping the graph valid — see validation.py).
+                if _is_terminal(node.id):
+                    data_output_node_ids.append(node.id)
             # decision nodes are routing points, not actors (handled below).
+            # start/end are pure markers: never actors, never dependency
+            # endpoints; they only anchor ordering (handled implicitly — they
+            # are absent from actor_name_by_node, so edges touching them yield
+            # no dependency, and they are excluded from workflow_steps below).
 
         # --- Routing rules from decision-node out-edges ---------------------
         decision_ids = {
@@ -182,8 +236,16 @@ class DeterministicInterpreter:
             if n.kind == DiagramNodeKind.HUMAN
         ]
 
-        # --- workflow_steps: every node label in diagram order --------------
-        workflow_steps = [n.label for n in diagram.nodes]
+        # --- workflow_steps: node labels in diagram order, minus pure markers
+        #     (start/end) and terminal `data` outputs (an output is not a step).
+        #     Decision/human/system/step and data INPUTS remain, matching the
+        #     "every meaningful node is a step" intuition the examples rely on.
+        _marker_kinds = {DiagramNodeKind.START, DiagramNodeKind.END}
+        workflow_steps = [
+            n.label
+            for n in diagram.nodes
+            if n.kind not in _marker_kinds and n.id not in data_output_node_ids
+        ]
 
         # --- Description heuristics -----------------------------------------
         lowered = description.lower()
@@ -211,6 +273,17 @@ class DeterministicInterpreter:
                 notes = ", ".join(quality) if quality else None
                 output = OutputSpec(type=type_name, notes=notes)
                 break
+        # Structural fallback: a terminal `data` node is an explicit output
+        # artifact. Use the LAST such node's label as the output type when the
+        # description did not already name one (description wins — it can carry
+        # quality notes). Also record its traceability ref.
+        if output is None and data_output_node_ids:
+            out_node_id = data_output_node_ids[-1]
+            out_label = nodes_by_id[out_node_id].label
+            output = OutputSpec(type=out_label)
+            source_refs.append(
+                SourceRef(element=out_label, diagram_node_id=out_node_id)
+            )
 
         graph = IntentGraphV0(
             goal=goal,

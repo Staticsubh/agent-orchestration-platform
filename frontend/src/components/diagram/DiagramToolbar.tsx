@@ -16,10 +16,18 @@ import { Panel, useReactFlow } from "@xyflow/react";
 import type { DiagramNodeKind } from "@/types/diagram";
 import { NODE_KIND_LABELS } from "@/types/diagram";
 import { Button } from "@/components/common/Button";
+import { Tooltip } from "@/components/common/Tooltip";
+import { NODE_KIND_HELP, NODE_KIND_ORDER } from "@/components/onboarding/content";
 import { useWorkspaceDispatch, useWorkspaceSelector } from "@/state/WorkspaceProvider";
 import { diagramValidation } from "@/state/selectors";
 
-const NODE_KINDS: DiagramNodeKind[] = ["step", "decision", "human"];
+/**
+ * All seven node kinds, in the natural entry → work → exit reading order
+ * shared with the onboarding legend (NODE_KIND_ORDER), so the toolbar and the
+ * help panel stay consistent. The toolbar flex-wraps so they fit the 280px
+ * panel without overflow.
+ */
+const NODE_KINDS: readonly DiagramNodeKind[] = NODE_KIND_ORDER;
 
 export function DiagramToolbar() {
   const dispatch = useWorkspaceDispatch();
@@ -32,13 +40,24 @@ export function DiagramToolbar() {
       <div className="diagram-toolbar__group" role="group" aria-label="Add node">
         <span className="diagram-toolbar__label">Add</span>
         {NODE_KINDS.map((kind) => (
-          <Button
-            key={kind}
-            variant="secondary"
-            onClick={() => dispatch({ type: "diagram/addNode", kind })}
-          >
-            {NODE_KIND_LABELS[kind]}
-          </Button>
+          <Tooltip key={kind} content={NODE_KIND_HELP[kind].description} placement="bottom">
+            {/* Native <button> (not the Button component) so Tooltip can clone
+                it to wire aria-describedby + a title fallback; Button doesn't
+                forward refs/props for that. We reuse the .btn classes. */}
+            <button
+              type="button"
+              className="btn btn--secondary diagram-toolbar__add"
+              onClick={() => dispatch({ type: "diagram/addNode", kind })}
+            >
+              <span
+                className={`diagram-toolbar__swatch diagram-toolbar__swatch--${kind}`}
+                aria-hidden="true"
+              >
+                {NODE_KIND_HELP[kind].glyph}
+              </span>
+              {NODE_KIND_LABELS[kind]}
+            </button>
+          </Tooltip>
         ))}
       </div>
 
