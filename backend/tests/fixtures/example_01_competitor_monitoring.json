@@ -1,0 +1,31 @@
+{
+  "goal": "Competitor Monitoring",
+  "actors": [
+    {
+      "name": "Research Agent",
+      "responsibility": "Collect competitor pricing"
+    },
+    {
+      "name": "Validation Agent",
+      "responsibility": "Validate extracted pricing"
+    },
+    {
+      "name": "Notification Agent",
+      "responsibility": "Notify sales team"
+    }
+  ],
+  "dependencies": [
+    {
+      "from": "Research Agent",
+      "to": "Validation Agent"
+    },
+    {
+      "from": "Validation Agent",
+      "to": "Notification Agent"
+    }
+  ],
+  "rules": [
+    "price_change > 10%"
+  ],
+  "schedule": "daily"
+}

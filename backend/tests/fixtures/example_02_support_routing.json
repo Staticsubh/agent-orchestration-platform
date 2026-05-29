@@ -1,0 +1,27 @@
+{
+  "goal": "Customer Support Routing",
+  "actors": [
+    {
+      "name": "Classification Agent"
+    },
+    {
+      "name": "Billing Agent"
+    },
+    {
+      "name": "Technical Agent"
+    }
+  ],
+  "routing_rules": [
+    {
+      "condition": "billing",
+      "target": "Billing Agent"
+    },
+    {
+      "condition": "technical",
+      "target": "Technical Agent"
+    }
+  ],
+  "constraints": [
+    "urgent_requests_prioritized"
+  ]
+}

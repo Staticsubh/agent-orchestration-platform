@@ -1,0 +1,21 @@
+{
+  "goal": "Compliance Review",
+  "actors": [
+    {
+      "name": "Review Agent"
+    },
+    {
+      "name": "Human Approver"
+    }
+  ],
+  "human_checkpoints": [
+    {
+      "stage": "Approval"
+    }
+  ],
+  "workflow_steps": [
+    "Document Upload",
+    "Review",
+    "Approval"
+  ]
+}

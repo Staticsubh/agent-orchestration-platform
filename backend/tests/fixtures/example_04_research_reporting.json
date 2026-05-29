@@ -1,0 +1,17 @@
+{
+  "goal": "Industry Research Reporting",
+  "actors": [
+    {
+      "name": "Research Agent"
+    },
+    {
+      "name": "Fact Checking Agent"
+    },
+    {
+      "name": "Reporting Agent"
+    }
+  ],
+  "output": {
+    "type": "Executive Summary"
+  }
+}

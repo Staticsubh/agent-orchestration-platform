@@ -1,0 +1,52 @@
+services:
+  # TODO: Split development and production compose files when deployment needs are known.
+  postgres:
+    image: postgres:16-alpine
+    container_name: agent-orchestration-postgres
+    environment:
+      POSTGRES_USER: orchestration
+      POSTGRES_PASSWORD: orchestration
+      POSTGRES_DB: agent_orchestration
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./database/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orchestration -d agent_orchestration"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    # TODO: Replace reload-based development command before production deployment.
+    build:
+      context: ./backend
+    container_name: agent-orchestration-backend
+    environment:
+      DATABASE_URL: postgresql://orchestration:orchestration@postgres:5432/agent_orchestration
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+
+  frontend:
+    # TODO: Add production build target after the frontend has real screens.
+    build:
+      context: ./frontend
+    container_name: agent-orchestration-frontend
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+
+volumes:
+  postgres-data:
