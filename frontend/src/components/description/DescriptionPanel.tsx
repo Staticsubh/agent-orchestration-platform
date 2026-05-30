@@ -52,14 +52,14 @@ export function DescriptionPanel() {
         />
       </label>
 
-      <div id="description-prompts" className="description-prompts">
-        <p className="description-prompts__title">Consider covering:</p>
+      <details id="description-prompts" className="description-prompts">
+        <summary className="description-prompts__summary">Consider covering</summary>
         <ul>
           {PROMPTS.map((p) => (
             <li key={p}>{p}</li>
           ))}
         </ul>
-      </div>
+      </details>
     </Panel>
   );
 }

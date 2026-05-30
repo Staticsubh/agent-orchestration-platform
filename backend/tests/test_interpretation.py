@@ -332,3 +332,129 @@ def test_combined_new_kinds_graph_is_valid() -> None:
     # Non-terminal data input stays a step; markers are excluded.
     assert g.workflow_steps == ["Lead List", "Enrich", "CRM"]
     assert validate_graph(g).is_valid
+
+
+# --- New node kinds: agent / tool / trigger ----------------------------------
+
+
+def test_agent_node_becomes_actor_via_actor_name_convention() -> None:
+    """An `agent` node IS an AI/LLM agent and maps to an actor using the same
+    "<label> Agent" convention as a step: "Research" -> "Research Agent", but a
+    label already ending in "agent" is left untouched (reusing _actor_name)."""
+    diagram = DiagramPayload.model_validate(
+        {
+            "nodes": [
+                {"id": "n1", "kind": "agent", "label": "Research"},
+                {"id": "n2", "kind": "agent", "label": "Summary Agent"},
+            ],
+            "edges": [{"id": "e1", "source": "n1", "target": "n2"}],
+        }
+    )
+    result = DeterministicInterpreter().interpret(diagram, "Research a topic.")
+    g = result.graph
+    names = [a.name for a in g.actors]
+    # "<label> Agent" convention applied; an "...Agent" label is not doubled.
+    assert names == ["Research Agent", "Summary Agent"]
+    assert "Summary Agent Agent" not in names
+    # Agents join dependencies like steps.
+    assert ("Research Agent", "Summary Agent") in [
+        (d.from_, d.to) for d in g.dependencies
+    ]
+    # Each agent carries a traceability ref back to its node.
+    assert any(
+        r.diagram_node_id == "n1" and r.element == "Research Agent"
+        for r in g.source_refs
+    )
+    assert validate_graph(g).is_valid
+
+
+def test_tool_node_becomes_actor_with_label_as_is() -> None:
+    """A `tool` node (a function/tool an agent calls) maps to an actor whose name
+    is the label VERBATIM — no "Agent" suffix — like a `system`. It participates
+    in dependencies like a step."""
+    diagram = DiagramPayload.model_validate(
+        {
+            "nodes": [
+                {"id": "n1", "kind": "agent", "label": "Research"},
+                {"id": "n2", "kind": "tool", "label": "web_search"},
+            ],
+            "edges": [{"id": "e1", "source": "n1", "target": "n2"}],
+        }
+    )
+    result = DeterministicInterpreter().interpret(diagram, "Search the web.")
+    g = result.graph
+    names = [a.name for a in g.actors]
+    # Label used as-is (no "Agent" suffix).
+    assert "web_search" in names
+    assert "web_search Agent" not in names
+    # The tool joins dependencies like any participant.
+    assert ("Research Agent", "web_search") in [(d.from_, d.to) for d in g.dependencies]
+    # It carries a traceability ref back to its node.
+    assert any(
+        r.diagram_node_id == "n2" and r.element == "web_search"
+        for r in g.source_refs
+    )
+    assert validate_graph(g).is_valid
+
+
+def test_trigger_node_is_not_an_actor_and_graph_stays_valid() -> None:
+    """A `trigger` is the workflow's initiator: a start-like marker. It is NEVER
+    an actor, never a dependency endpoint, and is excluded from workflow_steps.
+    The resulting graph must pass blocking validation."""
+    diagram = DiagramPayload.model_validate(
+        {
+            "nodes": [
+                {"id": "n0", "kind": "trigger", "label": "New Email"},
+                {"id": "n1", "kind": "agent", "label": "Classify"},
+            ],
+            "edges": [{"id": "e1", "source": "n0", "target": "n1"}],
+        }
+    )
+    result = DeterministicInterpreter().interpret(diagram, "Classify the email.")
+    g = result.graph
+    names = [a.name for a in g.actors]
+    # The trigger is not an actor under any spelling.
+    assert "New Email" not in names
+    assert "New Email Agent" not in names
+    assert names == ["Classify Agent"]
+    # The trigger label is excluded from workflow_steps (it is a marker).
+    assert "New Email" not in g.workflow_steps
+    assert g.workflow_steps == ["Classify"]
+    # The edge from a trigger into the agent yields no (dangling) dependency.
+    assert g.dependencies == []
+    # Critically: must pass blocking validation (no dangling endpoints).
+    assert validate_graph(g).is_valid
+
+
+def test_trigger_agent_tool_end_chain_is_valid() -> None:
+    """A diagram exercising trigger -> agent -> tool -> end at once produces a
+    valid graph: the agent and tool are actors (with the right naming), the
+    trigger and end are markers (not actors, not steps)."""
+    diagram = DiagramPayload.model_validate(
+        {
+            "nodes": [
+                {"id": "n0", "kind": "trigger", "label": "Schedule"},
+                {"id": "n1", "kind": "agent", "label": "Summarize"},
+                {"id": "n2", "kind": "tool", "label": "send_email"},
+                {"id": "n3", "kind": "end", "label": "End"},
+            ],
+            "edges": [
+                {"id": "e1", "source": "n0", "target": "n1"},
+                {"id": "e2", "source": "n1", "target": "n2"},
+                {"id": "e3", "source": "n2", "target": "n3"},
+            ],
+        }
+    )
+    result = DeterministicInterpreter().interpret(diagram, "Summarize and email.")
+    g = result.graph
+    names = [a.name for a in g.actors]
+    # agent -> "<label> Agent"; tool -> label as-is; trigger/end -> not actors.
+    assert names == ["Summarize Agent", "send_email"]
+    assert "Schedule" not in names and "End" not in names
+    # Only the agent->tool edge becomes a dependency; trigger/end edges do not.
+    assert [(d.from_, d.to) for d in g.dependencies] == [
+        ("Summarize Agent", "send_email")
+    ]
+    # Markers (trigger/end) excluded from workflow_steps; the tool remains.
+    assert g.workflow_steps == ["Summarize", "send_email"]
+    assert validate_graph(g).is_valid

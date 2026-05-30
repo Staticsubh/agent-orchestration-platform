@@ -117,6 +117,9 @@ const DEFAULT_LABELS: Record<DiagramNodeKind, string> = {
   data: "Data",
   start: "Start",
   end: "End",
+  agent: "Agent",
+  tool: "Tool",
+  trigger: "Trigger",
 };
 
 function makeNode(

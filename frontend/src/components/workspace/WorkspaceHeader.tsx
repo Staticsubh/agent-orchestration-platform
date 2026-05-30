@@ -18,12 +18,13 @@ import {
   markOnboardingSeen,
 } from "@/components/onboarding/HowToUsePanel";
 import { useWorkspaceSelector } from "@/state/WorkspaceProvider";
-import { canInterpret, isGraphStale } from "@/state/selectors";
+import { canInterpret, interpretBlockReason, isGraphStale } from "@/state/selectors";
 import { useGenerateIntentGraph } from "@/state/hooks";
 import { StageIndicator } from "./StageIndicator";
 
 export function WorkspaceHeader() {
   const ready = useWorkspaceSelector(canInterpret);
+  const blockReason = useWorkspaceSelector(interpretBlockReason);
   const loading = useWorkspaceSelector((s) => s.intentGraph.status === "loading");
   const hasGraph = useWorkspaceSelector((s) => s.intentGraph.data != null);
   const stale = useWorkspaceSelector(isGraphStale);
@@ -60,7 +61,13 @@ export function WorkspaceHeader() {
         <Button variant="ghost" onClick={() => setHelpOpen(true)}>
           How to use
         </Button>
-        <Button variant="primary" onClick={interpret} busy={loading} disabled={!ready}>
+        <Button
+          variant="primary"
+          onClick={interpret}
+          busy={loading}
+          disabled={!ready}
+          title={!ready && blockReason ? blockReason : undefined}
+        >
           {label}
         </Button>
       </div>

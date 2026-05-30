@@ -19,7 +19,10 @@ import { Button } from "@/components/common/Button";
 import { useWorkspaceDispatch, useWorkspaceSelector } from "@/state/WorkspaceProvider";
 import { selectedNode } from "@/state/selectors";
 
-const NODE_KINDS: DiagramNodeKind[] = ["step", "decision", "human"];
+// Offer every node kind the taxonomy defines. Derived from NODE_KIND_LABELS
+// (the single source of human labels) so the dropdown can never drift from the
+// DiagramNodeKind union or the toolbar.
+const NODE_KINDS = Object.keys(NODE_KIND_LABELS) as DiagramNodeKind[];
 
 export function NodeInspectorPanel() {
   const dispatch = useWorkspaceDispatch();
