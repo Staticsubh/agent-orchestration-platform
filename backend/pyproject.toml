@@ -7,7 +7,12 @@ dependencies = [
   "fastapi>=0.115.0",
   "uvicorn[standard]>=0.30.0",
   "pydantic-settings>=2.4.0",
-  "psycopg[binary]>=3.2.0"
+  "psycopg[binary]>=3.2.0",
+  # Optional LLM path (interpreter_mode/prompt_mode == "openai"), OFF by default
+  # and gated behind the PHI prerequisite (§6.4). Imported LAZILY at call time,
+  # so the app still imports and all deterministic tests pass even if this
+  # package is not installed.
+  "openai>=1.0"
 ]
 
 [project.optional-dependencies]

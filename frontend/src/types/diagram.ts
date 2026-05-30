@@ -30,6 +30,13 @@ import type { Edge, Node } from "@xyflow/react";
  * |            |                                  | only; never an actor)         |
  * | end        | an end marker                    | nothing (anchors ordering     |
  * |            |                                  | only; never an actor)         |
+ * | agent      | an AI/LLM agent                  | actor ("<label> Agent"; same  |
+ * |            |                                  | mapping as step)              |
+ * | tool       | a function/tool an agent calls   | actor (label as-is, no        |
+ * |            |                                  | "Agent" suffix; like system)  |
+ * | trigger    | the workflow's initiator        | nothing (start-like marker;   |
+ * |            |                                  | anchors ordering only; never  |
+ * |            |                                  | an actor)                     |
  *
  * Keep this list IN SYNC with the backend ``DiagramNodeKind`` StrEnum
  * (backend/app/models/diagram.py). The backend interpreter assigns the meaning.
@@ -41,7 +48,10 @@ export type DiagramNodeKind =
   | "system"
   | "data"
   | "start"
-  | "end";
+  | "end"
+  | "agent"
+  | "tool"
+  | "trigger";
 
 /** Editable semantic payload carried in `node.data`. Position is layout-only. */
 export interface DiagramNodeData {
@@ -99,4 +109,7 @@ export const NODE_KIND_LABELS: Record<DiagramNodeKind, string> = {
   data: "Data",
   start: "Start",
   end: "End",
+  agent: "Agent",
+  tool: "Tool",
+  trigger: "Trigger",
 };

@@ -31,6 +31,18 @@ class DiagramNodeKind(StrEnum):
     |          |                                  | only; never an actor)        |
     | end      | an end marker                    | nothing (anchors ordering    |
     |          |                                  | only; never an actor)        |
+    | agent    | an AI/LLM agent                  | actor ("<label> Agent"; same |
+    |          |                                  | as step — label becomes the  |
+    |          |                                  | actor name, kept distinct    |
+    |          |                                  | for semantic clarity)        |
+    | tool     | a function/tool an agent calls   | actor (label as-is, no       |
+    |          |                                  | "Agent" suffix; like system) |
+    | trigger  | the workflow's initiator        | nothing (start-like marker;  |
+    |          |                                  | anchors ordering only; never |
+    |          |                                  | an actor. A schedule cue in  |
+    |          |                                  | the description is handled   |
+    |          |                                  | by schedule parsing, not     |
+    |          |                                  | duplicated here)             |
 
     The kind list MUST stay in sync with the frontend ``DiagramNodeKind`` union
     (frontend/src/types/diagram.ts). See deterministic.py for the exact mapping.
@@ -43,6 +55,9 @@ class DiagramNodeKind(StrEnum):
     DATA = "data"
     START = "start"
     END = "end"
+    AGENT = "agent"
+    TOOL = "tool"
+    TRIGGER = "trigger"
 
 
 class DiagramNode(BaseModel):

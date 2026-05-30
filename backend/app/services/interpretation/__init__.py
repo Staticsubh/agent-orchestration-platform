@@ -32,11 +32,20 @@ __all__ = [
 def get_interpreter() -> IntentInterpreter:
     """Return the interpreter selected by configuration.
 
-    The "llm" mode is reserved (§6.4) and gated behind a hard PHI prerequisite;
-    it is not built in the MVP, so any non-deterministic mode currently falls
-    back to the deterministic interpreter rather than failing.
+    "deterministic" (default) returns the rule-based interpreter. "openai"
+    returns the LLM-backed ``OpenAiInterpreter`` — flag-gated and OFF by
+    default, gated behind the project's PHI prerequisite (§6.4); see that
+    module's docstring. Any unrecognized mode falls back to deterministic
+    rather than failing, so a misconfiguration can never take the route down.
+
+    Note: constructing ``OpenAiInterpreter`` does NOT import ``openai`` or
+    require a key (both are deferred to call time), so selecting it is safe even
+    when the package or key is absent — it simply falls back at ``interpret``.
     """
-    # TODO(phase: llm interpreter, §6.4): when interpreter_mode == "llm",
-    # return LlmInterpreter() — only after the PHI review prerequisite is met.
-    _ = settings.interpreter_mode  # read so the seam is wired; default applies
+    if settings.interpreter_mode == "openai":
+        # Imported here (not at module top) so the openai dependency stays lazy:
+        # importing this package must not import the openai SDK.
+        from .openai_interpreter import OpenAiInterpreter
+
+        return OpenAiInterpreter()
     return DeterministicInterpreter()

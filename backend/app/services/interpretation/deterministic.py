@@ -128,13 +128,21 @@ class DeterministicInterpreter:
         # --- Terminal-node detection (for the `data` -> output rule) ---------
         # A node is *terminal* (an output sink) when it has at least one incoming
         # edge and no outgoing edge to a node that represents further work. An
-        # outgoing edge to a pure `end`/`start` marker does NOT disqualify it,
-        # so "... -> Report (data) -> End" still treats Report as the output.
-        # Computed over valid edges so dropped (dangling) edges never affect it.
+        # outgoing edge to a pure `start`/`end`/`trigger` marker does NOT
+        # disqualify it, so "... -> Report (data) -> End" still treats Report as
+        # the output. `trigger` is a start-like marker (the workflow initiator),
+        # so it is grouped with start/end here and everywhere markers are
+        # excluded. Computed over valid edges so dropped (dangling) edges never
+        # affect it.
         _marker_node_ids = {
             n.id
             for n in diagram.nodes
-            if n.kind in (DiagramNodeKind.START, DiagramNodeKind.END)
+            if n.kind
+            in (
+                DiagramNodeKind.START,
+                DiagramNodeKind.END,
+                DiagramNodeKind.TRIGGER,
+            )
         }
         has_incoming = {e.target for e in valid_edges}
         has_work_outgoing = {
@@ -157,7 +165,14 @@ class DeterministicInterpreter:
         actor_name_by_node: dict[str, str] = {}
 
         for node in diagram.nodes:
-            if node.kind == DiagramNodeKind.STEP:
+            if node.kind in (DiagramNodeKind.STEP, DiagramNodeKind.AGENT):
+                # `step` and `agent` are treated identically for actor creation:
+                # both produce an actor via the "<label> Agent" convention
+                # (_actor_name appends "Agent" unless the label already reads as
+                # an agent/role). The kinds stay distinct in the taxonomy for the
+                # USER's semantic clarity and for future LLM-specific handling;
+                # an `agent` IS an AI/LLM agent, a `step` is a generic unit of
+                # work. Both join dependencies like any participant.
                 name = _actor_name(node.label)
                 actor_name_by_node[node.id] = name
                 actors.append(
@@ -170,10 +185,14 @@ class DeterministicInterpreter:
                 actor_name_by_node[node.id] = name
                 actors.append(Actor(name=name, source_ref=node.id))
                 source_refs.append(SourceRef(element=name, diagram_node_id=node.id))
-            elif node.kind == DiagramNodeKind.SYSTEM:
-                # An external system/tool: a named participant. Its label is used
+            elif node.kind in (DiagramNodeKind.SYSTEM, DiagramNodeKind.TOOL):
+                # `system` (an external system) and `tool` (a function/tool an
+                # agent calls) are both named participants. Their label is used
                 # AS-IS (no "Agent" suffix) because it is already a proper name
-                # like "CRM" or "Pricing API". It joins dependencies like a step.
+                # like "CRM", "Pricing API", or "web_search". They join
+                # dependencies like a step. The kinds stay distinct for the
+                # user's semantic clarity (a tool is invoked by an agent; a
+                # system is an external dependency) and for future handling.
                 name = node.label.strip()
                 actor_name_by_node[node.id] = name
                 actors.append(
@@ -191,10 +210,14 @@ class DeterministicInterpreter:
                 if _is_terminal(node.id):
                     data_output_node_ids.append(node.id)
             # decision nodes are routing points, not actors (handled below).
-            # start/end are pure markers: never actors, never dependency
+            # start/end/trigger are pure markers: never actors, never dependency
             # endpoints; they only anchor ordering (handled implicitly — they
             # are absent from actor_name_by_node, so edges touching them yield
             # no dependency, and they are excluded from workflow_steps below).
+            # `trigger` is the workflow's initiator and is treated exactly like
+            # `start`: a schedule cue in its label/notes is NOT parsed here (the
+            # description-based schedule parsing already handles cadence), keeping
+            # trigger a simple start-like marker.
 
         # --- Routing rules from decision-node out-edges ---------------------
         decision_ids = {
@@ -237,10 +260,16 @@ class DeterministicInterpreter:
         ]
 
         # --- workflow_steps: node labels in diagram order, minus pure markers
-        #     (start/end) and terminal `data` outputs (an output is not a step).
-        #     Decision/human/system/step and data INPUTS remain, matching the
-        #     "every meaningful node is a step" intuition the examples rely on.
-        _marker_kinds = {DiagramNodeKind.START, DiagramNodeKind.END}
+        #     (start/end/trigger) and terminal `data` outputs (an output is not a
+        #     step). Decision/human/system/tool/step/agent and data INPUTS
+        #     remain, matching the "every meaningful node is a step" intuition the
+        #     examples rely on. `trigger` is a marker (the initiator), so it is
+        #     excluded like start/end.
+        _marker_kinds = {
+            DiagramNodeKind.START,
+            DiagramNodeKind.END,
+            DiagramNodeKind.TRIGGER,
+        }
         workflow_steps = [
             n.label
             for n in diagram.nodes

@@ -15,12 +15,38 @@ export function diagramValidation(state: WorkspaceState): ValidationResult {
 
 /**
  * Can the user interpret the diagram into an Intent Graph?
- * Requires >=1 node, zero blocking validation errors, and no in-flight call.
+ * Requires >=1 node, a non-empty description, zero blocking validation errors,
+ * and no in-flight call.
+ *
+ * The description check matters: the backend's InterpretDiagramRequest rejects
+ * an empty/whitespace description with a 422, so the button must stay disabled
+ * until there is one — otherwise the user can fire a request that always fails.
  */
 export function canInterpret(state: WorkspaceState): boolean {
   if (state.diagram.nodes.length === 0) return false;
+  if (state.description.text.trim().length === 0) return false;
   if (state.intentGraph.status === "loading") return false;
   return diagramValidation(state).errors.length === 0;
+}
+
+/**
+ * Human-readable reason the diagram cannot be interpreted yet, or null when it
+ * can. Drives the disabled-button tooltip so the user knows what to fix (the
+ * thing to fix — e.g. the description — may live in a different panel than the
+ * button).
+ */
+export function interpretBlockReason(state: WorkspaceState): string | null {
+  if (state.diagram.nodes.length === 0) {
+    return "Add at least one node to the canvas.";
+  }
+  if (state.description.text.trim().length === 0) {
+    return "Add a short description of the workflow.";
+  }
+  const errors = diagramValidation(state).errors;
+  if (errors.length > 0) {
+    return errors[0].message;
+  }
+  return null;
 }
 
 /**

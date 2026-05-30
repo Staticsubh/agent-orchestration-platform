@@ -266,6 +266,64 @@ function toApiError(error: unknown): ApiError {
   return { code: "unknown_error", message: "An unknown error occurred.", details: error };
 }
 
+/**
+ * Turn a non-2xx response body into a readable ApiError.
+ *
+ * The backend wraps every failure as `{ error: { code, message, details } }`
+ * (see backend ApiErrorResponse). For a 422 validation error, `details` is a
+ * list of `{ loc, msg, type }` field errors; we fold those into the message so
+ * the user sees *what* is wrong (e.g. "description: must not be empty") instead
+ * of a bare "Request failed with status 422".
+ */
+function toHttpError(status: number, body: unknown): ApiError {
+  const fallback = `Request failed with status ${status}.`;
+
+  // Backend envelope: { error: { code, message, details } }.
+  if (isRecord(body) && isRecord(body.error)) {
+    const err = body.error;
+    const code = asString(err.code) ?? `http_${status}`;
+    const baseMessage = asString(err.message) ?? fallback;
+    const fieldSummary = summarizeFieldErrors(err.details);
+    return {
+      code,
+      message: fieldSummary ? `${baseMessage} ${fieldSummary}` : baseMessage,
+      details: err.details ?? body,
+    };
+  }
+
+  // Anything else (plain text, unexpected shape): keep the raw body as details.
+  return {
+    code: `http_${status}`,
+    message: (isRecord(body) && asString(body.message)) || fallback,
+    details: body,
+  };
+}
+
+/**
+ * Build a short human summary from a FastAPI/Pydantic validation `details`
+ * array (`[{ loc: [...], msg, type }]`). Returns undefined when `details` is not
+ * such a list. Shows up to the first two fields to keep the message tight.
+ */
+function summarizeFieldErrors(details: unknown): string | undefined {
+  if (!Array.isArray(details) || details.length === 0) return undefined;
+  const parts: string[] = [];
+  for (const item of details) {
+    if (!isRecord(item)) continue;
+    const msg = asString(item.msg);
+    if (!msg) continue;
+    const loc = Array.isArray(item.loc)
+      ? item.loc.filter((p): p is string => typeof p === "string")
+      : [];
+    // Drop the leading "body" segment; show the last meaningful field name.
+    const field = loc.filter((p) => p !== "body").slice(-1)[0];
+    parts.push(field ? `${field}: ${msg}` : msg);
+  }
+  if (parts.length === 0) return undefined;
+  const shown = parts.slice(0, 2).join("; ");
+  const more = parts.length > 2 ? ` (+${parts.length - 2} more)` : "";
+  return `(${shown}${more})`;
+}
+
 export interface PostOptions {
   signal?: AbortSignal;
 }
@@ -296,20 +354,13 @@ export async function postJson<TResponse>(
   }
 
   if (!response.ok) {
-    let details: unknown;
+    let body: unknown;
     try {
-      details = await response.json();
+      body = await response.json();
     } catch {
-      details = await response.text().catch(() => undefined);
+      body = await response.text().catch(() => undefined);
     }
-    const apiError: ApiError = {
-      code: `http_${response.status}`,
-      message:
-        (isRecord(details) && asString(details.message)) ||
-        `Request failed with status ${response.status}.`,
-      details,
-    };
-    throw apiError;
+    throw toHttpError(response.status, body);
   }
 
   try {

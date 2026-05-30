@@ -22,10 +22,10 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "@/state/WorkspacePro
 import { diagramValidation } from "@/state/selectors";
 
 /**
- * All seven node kinds, in the natural entry → work → exit reading order
- * shared with the onboarding legend (NODE_KIND_ORDER), so the toolbar and the
- * help panel stay consistent. The toolbar flex-wraps so they fit the 280px
- * panel without overflow.
+ * All node kinds, in the natural entry → work → exit reading order shared with
+ * the onboarding legend (NODE_KIND_ORDER), so the toolbar and the help panel
+ * stay consistent. The toolbar flex-wraps so they fit the 280px panel without
+ * overflow.
  */
 const NODE_KINDS: readonly DiagramNodeKind[] = NODE_KIND_ORDER;
 

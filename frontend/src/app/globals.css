@@ -396,22 +396,51 @@ p {
 }
 
 .description-prompts {
-  margin-top: 12px;
-  padding: 10px 12px;
-  background: var(--surface-alt);
-  border-radius: var(--radius-sm);
+  margin-top: 8px;
+  font-size: 0.75rem;
 }
-.description-prompts__title {
-  margin: 0 0 6px;
-  font-size: 0.78rem;
-  font-weight: 600;
+.description-prompts__summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 2px 0;
   color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: color 0.15s ease;
+}
+/* Replace the default disclosure marker with a quiet caret. */
+.description-prompts__summary::-webkit-details-marker {
+  display: none;
+}
+.description-prompts__summary::before {
+  content: "›";
+  display: inline-block;
+  font-size: 0.9em;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+.description-prompts[open] > .description-prompts__summary::before {
+  transform: rotate(90deg);
+}
+.description-prompts__summary:hover,
+.description-prompts__summary:focus-visible {
+  color: var(--accent);
 }
 .description-prompts ul {
-  margin: 0;
+  margin: 6px 0 0;
   padding-left: 18px;
   color: var(--muted);
   line-height: 1.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .description-prompts__summary,
+  .description-prompts__summary::before {
+    transition: none;
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -503,6 +532,14 @@ p {
   --wf-accent: #0e7490; /* cyan: external system / tool */
   border-top: 3px solid var(--wf-accent);
 }
+.wf-node--agent {
+  --wf-accent: #5925dc; /* indigo/violet: AI agent work */
+  border-top: 3px solid var(--wf-accent);
+}
+.wf-node--tool {
+  --wf-accent: #b88207; /* amber: a callable tool / function */
+  border-top: 3px solid var(--wf-accent);
+}
 
 /* Data artifacts read as passive: a dashed slate border + tinted fill, no
    solid top bar, so they look unlike the cards used for work. */
@@ -548,6 +585,17 @@ p {
 .wf-node--end .wf-node__kind {
   color: #912018;
 }
+/* Trigger is an entry pill like Start, but a distinct blue so an event-driven
+   initiator reads differently from the plain Start marker. */
+.wf-node--trigger {
+  --wf-accent: #175cd3; /* blue: event / schedule initiator */
+  border-color: var(--wf-accent);
+  background: #eff4ff;
+  color: #1849a9;
+}
+.wf-node--trigger .wf-node__kind {
+  color: #1849a9;
+}
 
 /* --------------------------------------------------------------------------
    Diagram toolbar + inspector (React Flow panels)
@@ -581,7 +629,7 @@ p {
   margin-right: 2px;
 }
 
-/* Add-node buttons: compact, with a leading kind swatch so the seven kinds are
+/* Add-node buttons: compact, with a leading kind swatch so the node kinds are
    scannable. Tighter padding than a default .btn so they wrap neatly inside the
    280px toolbar. */
 .diagram-toolbar__add {
@@ -627,6 +675,15 @@ p {
 }
 .diagram-toolbar__swatch--end {
   --swatch: #b42318;
+}
+.diagram-toolbar__swatch--agent {
+  --swatch: #5925dc;
+}
+.diagram-toolbar__swatch--tool {
+  --swatch: #b88207;
+}
+.diagram-toolbar__swatch--trigger {
+  --swatch: #175cd3;
 }
 
 .diagram-toolbar__validation {

@@ -3,19 +3,23 @@
  *
  * This module is intentionally framework-neutral and side-effect-free: it
  * exports plain typed data that feeds the HowToUsePanel, future tooltips, and
- * the toolbar legend. No React, no DOM, no imports — safe to pull in anywhere.
+ * the toolbar legend. The only import is the authoritative `DiagramNodeKind`
+ * type — no React, no DOM, no side effects — so it stays safe to pull in
+ * anywhere.
  *
- * NOTE for the integration agent on node kinds:
- *   The node taxonomy is being expanded in parallel (task B). To avoid coupling
- *   this file to an in-flight `DiagramNodeKind` edit in `src/types/diagram.ts`,
- *   we declare a LOCAL `HelpNodeKind` union covering all seven planned kinds.
- *   Once `DiagramNodeKind` settles, you may replace `HelpNodeKind` with an
- *   import and the keys here will line up 1:1 (step/decision/human/system/
- *   data/start/end).
+ * NODE KINDS:
+ *   `HelpNodeKind` is now an alias of the authoritative `DiagramNodeKind`
+ *   (src/types/diagram.ts). Keeping help keyed by that type means
+ *   `NODE_KIND_HELP` is a TOTAL record over every node kind: adding a kind to
+ *   `DiagramNodeKind` is a compile error here until its help entry exists, so
+ *   the toolbar legend and tooltips can never silently drift from the taxonomy.
  */
 
+import type { DiagramNodeKind } from "@/types/diagram";
+
 /**
- * The full planned node taxonomy this help system documents.
+ * The node taxonomy this help system documents — an alias of the authoritative
+ * `DiagramNodeKind` union so the two can never diverge:
  *
  *   step     → an actor / unit of work
  *   decision → a branch or routing point (labeled outgoing edges = conditions)
@@ -24,15 +28,11 @@
  *   data     → an input or output data artifact
  *   start    → the workflow entry marker
  *   end      → the workflow exit marker
+ *   agent    → an AI / LLM agent that performs a step
+ *   tool     → a tool or function an agent calls
+ *   trigger  → an event or schedule that starts the workflow
  */
-export type HelpNodeKind =
-  | "step"
-  | "decision"
-  | "human"
-  | "system"
-  | "data"
-  | "start"
-  | "end";
+export type HelpNodeKind = DiagramNodeKind;
 
 /** Friendly help for a single node kind. Tuned for tooltips + the legend. */
 export interface NodeKindHelp {
@@ -82,6 +82,20 @@ export const NODE_KIND_HELP: Record<HelpNodeKind, NodeKindHelp> = {
     example: "Send an alert through the Slack API.",
     glyph: "{ }",
   },
+  agent: {
+    title: "Agent",
+    description:
+      "An AI or LLM agent that performs a step — reasons over inputs and hands off to the next node.",
+    example: "A Research Agent summarizes competitor pricing.",
+    glyph: "🤖",
+  },
+  tool: {
+    title: "Tool",
+    description:
+      "A tool or function an agent calls to take an action or fetch data.",
+    example: "A web-search tool the agent invokes.",
+    glyph: "🔧",
+  },
   data: {
     title: "Data",
     description:
@@ -95,6 +109,13 @@ export const NODE_KIND_HELP: Record<HelpNodeKind, NodeKindHelp> = {
     example: "A daily schedule kicks the workflow off.",
     glyph: "▶",
   },
+  trigger: {
+    title: "Trigger",
+    description:
+      "An event or schedule that starts the workflow — the initiator that kicks off the run.",
+    example: "A new support ticket arrives and starts the flow.",
+    glyph: "⚡",
+  },
   end: {
     title: "End",
     description: "The workflow exit marker — where the run completes.",
@@ -103,13 +124,20 @@ export const NODE_KIND_HELP: Record<HelpNodeKind, NodeKindHelp> = {
   },
 };
 
-/** Stable display order for the legend (entry → work → exit reads naturally). */
+/**
+ * Stable display order for the legend (entry → work → exit reads naturally),
+ * grouped: entry markers (start, trigger), then work (step/agent, system/tool,
+ * decision, human), then output/exit (data, end).
+ */
 export const NODE_KIND_ORDER: readonly HelpNodeKind[] = [
   "start",
+  "trigger",
   "step",
+  "agent",
+  "system",
+  "tool",
   "decision",
   "human",
-  "system",
   "data",
   "end",
 ] as const;
