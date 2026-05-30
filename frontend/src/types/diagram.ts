@@ -14,15 +14,34 @@ import type { Edge, Node } from "@xyflow/react";
 
 /**
  * MVP node taxonomy — intentionally small, just enough to express the example
- * workflows in docs/examples.md (linear chains, a branch, human checkpoints).
+ * workflows in docs/examples.md (linear chains, a branch, human checkpoints),
+ * plus external systems, data artifacts, and start/end markers.
  *
- * | kind       | purpose                         | later maps to        |
- * |------------|---------------------------------|----------------------|
- * | step       | a unit of work / responsibility | actor / task         |
- * | decision   | a branch / routing point        | routingRules         |
- * | human      | a human review / approval        | humanCheckpoints     |
+ * | kind       | purpose                          | maps to (Intent Graph)        |
+ * |------------|----------------------------------|-------------------------------|
+ * | step       | a unit of work / responsibility  | actor ("<label> Agent")       |
+ * | decision   | a branch / routing point         | routingRules                  |
+ * | human      | a human review / approval        | humanCheckpoints + actor      |
+ * | system     | an external system / tool used   | actor (label as-is, no        |
+ * |            |                                  | "Agent" suffix)               |
+ * | data       | an input/output data artifact    | output (if terminal) else a   |
+ * |            |                                  | workflow step (not an actor)  |
+ * | start      | a start marker                   | nothing (anchors ordering     |
+ * |            |                                  | only; never an actor)         |
+ * | end        | an end marker                    | nothing (anchors ordering     |
+ * |            |                                  | only; never an actor)         |
+ *
+ * Keep this list IN SYNC with the backend ``DiagramNodeKind`` StrEnum
+ * (backend/app/models/diagram.py). The backend interpreter assigns the meaning.
  */
-export type DiagramNodeKind = "step" | "decision" | "human";
+export type DiagramNodeKind =
+  | "step"
+  | "decision"
+  | "human"
+  | "system"
+  | "data"
+  | "start"
+  | "end";
 
 /** Editable semantic payload carried in `node.data`. Position is layout-only. */
 export interface DiagramNodeData {
@@ -76,4 +95,8 @@ export const NODE_KIND_LABELS: Record<DiagramNodeKind, string> = {
   step: "Step",
   decision: "Decision",
   human: "Human review",
+  system: "System",
+  data: "Data",
+  start: "Start",
+  end: "End",
 };

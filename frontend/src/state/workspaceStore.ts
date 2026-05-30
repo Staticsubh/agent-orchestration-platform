@@ -113,6 +113,10 @@ const DEFAULT_LABELS: Record<DiagramNodeKind, string> = {
   step: "New step",
   decision: "Decision",
   human: "Human review",
+  system: "System",
+  data: "Data",
+  start: "Start",
+  end: "End",
 };
 
 function makeNode(

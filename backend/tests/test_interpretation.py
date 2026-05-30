@@ -162,3 +162,173 @@ def test_minimal_diagram_still_produces_valid_graph() -> None:
     )
     assert validate_graph(result.graph).is_valid
     assert isinstance(result.graph, IntentGraphV0)
+
+
+# --- New node kinds: system / data / start / end -----------------------------
+
+
+def test_system_node_becomes_actor_with_label_as_is() -> None:
+    """A `system` node maps to an actor whose name is the label VERBATIM — no
+    "Agent" suffix — because it is a named external tool (e.g. "Pricing API").
+    It participates in dependencies like a step."""
+    diagram = DiagramPayload.model_validate(
+        {
+            "nodes": [
+                {"id": "n1", "kind": "step", "label": "Research"},
+                {"id": "n2", "kind": "system", "label": "Pricing API"},
+            ],
+            "edges": [{"id": "e1", "source": "n1", "target": "n2"}],
+        }
+    )
+    result = DeterministicInterpreter().interpret(diagram, "Look up pricing.")
+    g = result.graph
+    names = [a.name for a in g.actors]
+    # Label used as-is (no "Agent" suffix), alongside the step's "Research Agent".
+    assert "Pricing API" in names
+    assert "Pricing API Agent" not in names
+    # The system joins dependencies like any participant.
+    assert ("Research Agent", "Pricing API") in [(d.from_, d.to) for d in g.dependencies]
+    # It carries a traceability ref back to its node.
+    assert any(
+        r.diagram_node_id == "n2" and r.element == "Pricing API"
+        for r in g.source_refs
+    )
+    assert validate_graph(g).is_valid
+
+
+def test_terminal_data_node_becomes_output() -> None:
+    """A `data` node with incoming-but-no-outgoing edges is an output sink and
+    maps to OutputSpec; it is NOT an actor and NOT a workflow step."""
+    diagram = DiagramPayload.model_validate(
+        {
+            "nodes": [
+                {"id": "n1", "kind": "step", "label": "Compile"},
+                {"id": "n2", "kind": "data", "label": "Final Report"},
+            ],
+            "edges": [{"id": "e1", "source": "n1", "target": "n2"}],
+        }
+    )
+    # No output term in the description, so the terminal data node supplies it.
+    result = DeterministicInterpreter().interpret(diagram, "Compile the numbers.")
+    g = result.graph
+    assert g.output is not None
+    assert g.output.type == "Final Report"
+    # The data artifact is neither an actor nor a workflow step.
+    assert "Final Report" not in [a.name for a in g.actors]
+    assert "Final Report" not in g.workflow_steps
+    # The edge into a non-actor data node creates no (dangling) dependency.
+    assert g.dependencies == []
+    assert validate_graph(g).is_valid
+
+
+def test_description_output_wins_over_terminal_data_node() -> None:
+    """A description-named output (which can carry quality notes) takes
+    precedence over the structural terminal-data fallback."""
+    diagram = DiagramPayload.model_validate(
+        {
+            "nodes": [
+                {"id": "n1", "kind": "step", "label": "Compile"},
+                {"id": "n2", "kind": "data", "label": "Spreadsheet"},
+            ],
+            "edges": [{"id": "e1", "source": "n1", "target": "n2"}],
+        }
+    )
+    result = DeterministicInterpreter().interpret(
+        diagram, "Compile the data into a concise executive summary."
+    )
+    g = result.graph
+    assert g.output is not None
+    assert g.output.type == "Executive Summary"  # description term, not "Spreadsheet"
+    assert g.output.notes is not None and "concise" in g.output.notes
+
+
+def test_non_terminal_data_node_is_step_not_actor() -> None:
+    """A `data` INPUT (has an outgoing edge) stays a workflow-step participant
+    but is NOT made an actor."""
+    diagram = DiagramPayload.model_validate(
+        {
+            "nodes": [
+                {"id": "n1", "kind": "data", "label": "Raw Feed"},
+                {"id": "n2", "kind": "step", "label": "Process"},
+            ],
+            "edges": [{"id": "e1", "source": "n1", "target": "n2"}],
+        }
+    )
+    result = DeterministicInterpreter().interpret(diagram, "Process the feed.")
+    g = result.graph
+    assert "Raw Feed" not in [a.name for a in g.actors]
+    assert "Raw Feed" in g.workflow_steps  # a participant, not an actor
+    # Input data node is not an actor, so its out-edge yields no dependency.
+    assert g.dependencies == []
+    assert validate_graph(g).is_valid
+
+
+def test_start_end_markers_are_not_actors_and_graph_stays_valid() -> None:
+    """`start`/`end` are pure markers: never actors, never dependency endpoints,
+    and excluded from workflow_steps. The resulting graph must pass blocking
+    validation (no bogus "Start Agent" / dangling endpoints)."""
+    diagram = DiagramPayload.model_validate(
+        {
+            "nodes": [
+                {"id": "n0", "kind": "start", "label": "Start"},
+                {"id": "n1", "kind": "step", "label": "Ingest"},
+                {"id": "n2", "kind": "step", "label": "Transform"},
+                {"id": "n3", "kind": "end", "label": "End"},
+            ],
+            "edges": [
+                {"id": "e1", "source": "n0", "target": "n1"},
+                {"id": "e2", "source": "n1", "target": "n2"},
+                {"id": "e3", "source": "n2", "target": "n3"},
+            ],
+        }
+    )
+    result = DeterministicInterpreter().interpret(diagram, "Run the pipeline.")
+    g = result.graph
+    names = [a.name for a in g.actors]
+    # No marker actors of any spelling.
+    assert names == ["Ingest Agent", "Transform Agent"]
+    assert "Start Agent" not in names and "End Agent" not in names
+    assert "Start" not in names and "End" not in names
+    # Markers excluded from workflow_steps.
+    assert g.workflow_steps == ["Ingest", "Transform"]
+    # Only the step-to-step edge becomes a dependency; start/end edges do not.
+    assert [(d.from_, d.to) for d in g.dependencies] == [
+        ("Ingest Agent", "Transform Agent")
+    ]
+    # Critically: must pass blocking validation (no dangling endpoints).
+    assert validate_graph(g).is_valid
+
+
+def test_combined_new_kinds_graph_is_valid() -> None:
+    """A diagram exercising every new kind at once still produces a valid graph
+    with the expected actor set."""
+    diagram = DiagramPayload.model_validate(
+        {
+            "nodes": [
+                {"id": "n0", "kind": "start", "label": "Start"},
+                {"id": "n1", "kind": "data", "label": "Lead List"},
+                {"id": "n2", "kind": "step", "label": "Enrich"},
+                {"id": "n3", "kind": "system", "label": "CRM"},
+                {"id": "n4", "kind": "data", "label": "Enriched Leads"},
+                {"id": "n5", "kind": "end", "label": "End"},
+            ],
+            "edges": [
+                {"id": "e1", "source": "n0", "target": "n1"},
+                {"id": "e2", "source": "n1", "target": "n2"},
+                {"id": "e3", "source": "n2", "target": "n3"},
+                {"id": "e4", "source": "n3", "target": "n4"},
+                {"id": "e5", "source": "n4", "target": "n5"},
+            ],
+        }
+    )
+    result = DeterministicInterpreter().interpret(diagram, "Enrich the leads.")
+    g = result.graph
+    names = [a.name for a in g.actors]
+    # step -> "<label> Agent"; system -> label as-is; data/start/end -> not actors.
+    assert names == ["Enrich Agent", "CRM"]
+    # Terminal data node ("Enriched Leads") is the output, not a step/actor.
+    assert g.output is not None and g.output.type == "Enriched Leads"
+    assert "Enriched Leads" not in g.workflow_steps
+    # Non-terminal data input stays a step; markers are excluded.
+    assert g.workflow_steps == ["Lead List", "Enrich", "CRM"]
+    assert validate_graph(g).is_valid

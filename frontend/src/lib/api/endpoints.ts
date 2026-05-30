@@ -25,7 +25,7 @@ import type {
   InterpretDiagramResponse,
 } from "@/types/api";
 import { mockGeneratePrompt, mockInterpretDiagram } from "./mockAdapter";
-import { mapBackendIntentGraph, postJson } from "./http";
+import { mapBackendIntentGraph, postJson, toBackendIntentGraph } from "./http";
 
 export const ENDPOINTS = {
   interpretDiagram: "/diagrams:interpret",
@@ -54,9 +54,18 @@ export async function interpretDiagram(
 
   // Live branch: backend emits snake_case; map it onto the frontend shape in
   // one place (http.ts) so the rest of the app stays in camelCase.
+  //
+  // The request body is sent with the exact keys the backend expects. The
+  // diagram payload already uses backend-native keys (node {id, kind, label,
+  // notes}, edge {id, source, target, label}) — verified against
+  // backend/app/models/diagram.py — and `description` is a plain string, so
+  // this body needs no casing translation. We construct it explicitly (rather
+  // than passing `req` through) to guarantee no stray frontend-only keys leak
+  // into a backend that uses extra="forbid".
+  const body = { diagram: req.diagram, description: req.description };
   const raw = await postJson<{ intent_graph?: unknown; intentGraph?: unknown }>(
     ENDPOINTS.interpretDiagram,
-    req,
+    body,
     options
   );
   const rawGraph = raw.intent_graph ?? raw.intentGraph;
@@ -72,9 +81,13 @@ export async function generatePrompt(
     return mockGeneratePrompt(req);
   }
 
+  // Live branch: the frontend holds the graph in camelCase, but the backend's
+  // GeneratePromptRequest expects an `intent_graph` envelope whose graph fields
+  // are snake_case (and rejects unknown keys via extra="forbid"). Translate via
+  // toBackendIntentGraph; sending `req` directly was the source of the 422.
   return postJson<GeneratePromptResponse>(
     ENDPOINTS.generatePrompt,
-    req,
+    { intent_graph: toBackendIntentGraph(req.intentGraph) },
     options
   );
 }
